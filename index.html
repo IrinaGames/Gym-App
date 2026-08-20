@@ -89,6 +89,17 @@
   .exlink::after{content:"\25B6"; font-size:8.5px; color:var(--teal); margin-left:4px; vertical-align:1.5px}
   .list .exlink{font-weight:600}
 
+  /* ---------- weight log ---------- */
+  .wt{display:inline-flex; align-items:center; gap:6px; margin-top:6px; background:var(--card2);
+    border:1px solid var(--line); border-radius:8px; padding:5px 9px}
+  .wt:focus-within{border-color:var(--teal)}
+  .wt .lbl{font-size:10.5px; color:var(--muted); letter-spacing:.1em; text-transform:uppercase; font-weight:600}
+  .wt input{width:54px; background:none; border:none; color:var(--teal); font-size:14.5px; font-weight:700;
+    font-family:var(--disp); letter-spacing:.04em; padding:0; text-align:center}
+  .wt input:focus{outline:none}
+  .wt input::placeholder{color:var(--muted); opacity:.5; font-weight:500}
+  .wt .unit{font-size:10.5px; color:var(--muted); letter-spacing:.05em}
+
   /* ---------- treadmill ---------- */
   .seg{display:flex; justify-content:space-between; gap:10px; padding:10px 0; border-top:1px solid var(--line); font-size:14px}
   .seg:first-child{border-top:none}
@@ -256,6 +267,7 @@ const BACKUP = {
 let currentDay = "A";
 let checks = { A:new Set(), B:new Set(), C:new Set() };
 const memStore = {};
+let weights = {};
 
 function validIds(day){
   const v = new Set(["tread","part3"]);
@@ -282,6 +294,25 @@ async function saveChecks(day){
   memStore[day] = arr;
   try{ localStorage.setItem("gym-checks-" + day, JSON.stringify(arr)); }catch(e){}
   try{ await window.storage.set("gym-checks-" + day, JSON.stringify(arr)); }catch(e){}
+}
+
+async function loadWeights(){
+  let w = {};
+  try{
+    const r = await window.storage.get("gym-weights");
+    if (r && r.value) w = JSON.parse(r.value);
+  }catch(e){
+    try{
+      const raw = localStorage.getItem("gym-weights");
+      if (raw) w = JSON.parse(raw);
+    }catch(e2){}
+  }
+  return w || {};
+}
+function saveWeights(){
+  const s = JSON.stringify(weights);
+  try{ localStorage.setItem("gym-weights", s); }catch(e){}
+  try{ window.storage.set("gym-weights", s).catch(function(){}); }catch(e){}
 }
 
 /* ================= helpers ================= */
@@ -333,9 +364,20 @@ function exerciseRow(ex, idx){
   const swapHtml = swapQ ? exLink(swap, swapQ) : swap;
   const meta = "<b>" + sets + " × " + reps + "</b> · swap: " + swapHtml;
   const tagHtml = (tags || []).map(t => '<span class="tag">' + t + "</span>").join("");
-  row.appendChild(el("div", "extext",
+  const txt = el("div", "extext",
     '<div class="exname">' + idx + ". " + exLink(name, q || name) + '</div>' +
-    '<div class="exmeta">' + meta + '</div>' + tagHtml));
+    '<div class="exmeta">' + meta + '</div>' + tagHtml);
+  const wt = el("div", "wt");
+  wt.innerHTML = '<span class="lbl">wt</span><input inputmode="decimal" maxlength="7" placeholder="—" aria-label="weight used"><span class="unit">lb</span>';
+  const inp = wt.querySelector("input");
+  inp.value = weights[id] || "";
+  inp.addEventListener("change", () => {
+    const v = inp.value.trim();
+    if (v) weights[id] = v; else delete weights[id];
+    saveWeights();
+  });
+  txt.appendChild(wt);
+  row.appendChild(txt);
   const pips = el("div", "pips");
   for (let i = 1; i <= sets; i++) pips.appendChild(pip(id + "-" + i));
   row.appendChild(pips);
@@ -522,6 +564,7 @@ if ("serviceWorker" in navigator && location.protocol === "https:"){
 
 /* ================= init ================= */
 (async function init(){
+  weights = await loadWeights();
   checks.A = await loadChecks("A");
   renderTabs();
   renderWorkoutDay("A");
